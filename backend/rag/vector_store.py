@@ -1,8 +1,10 @@
 """ChromaDB vector store wrapper for storing, querying, and deleting document chunks."""
 
+import gc
 from pathlib import Path
 from typing import Any, Optional
 import chromadb
+from chromadb.config import Settings
 
 from config import Config
 from rag.embeddings import get_embedding_function
@@ -21,14 +23,17 @@ class VectorStore:
         self.persist_dir = Path(persist_dir or Config.CHROMA_DIR)
         self.persist_dir.mkdir(parents=True, exist_ok=True)
         self.embedding_function = embedding_function or get_embedding_function()
-        self.client = chromadb.PersistentClient(path=str(self.persist_dir))
+        self.client = chromadb.PersistentClient(
+            path=str(self.persist_dir),
+            settings=Settings(anonymized_telemetry=False),
+        )
         self.collection = self.client.get_or_create_collection(
             name=self.COLLECTION_NAME,
             embedding_function=self.embedding_function,
             metadata={"hnsw:space": "cosine"},
         )
 
-    def add_chunks(self, chunks: list[dict[str, Any]], batch_size: int = 64) -> int:
+    def add_chunks(self, chunks: list[dict[str, Any]], batch_size: int = 16) -> int:
         """Embed and store chunk records in ChromaDB."""
         if not chunks:
             return 0
@@ -40,6 +45,7 @@ class VectorStore:
                 documents=[c["text"] for c in batch],
                 metadatas=[c["metadata"] for c in batch],
             )
+        gc.collect()
         return len(chunks)
 
     def query(

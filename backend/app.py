@@ -1,4 +1,13 @@
-"""Flask application entry point for DocuMind."""
+"""Flask application entry point for AskMyNotes."""
+
+import os
+
+# Keep memory usage within Render's 512 MB free-tier limit
+os.environ.setdefault("ANONYMIZED_TELEMETRY", "False")
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+os.environ.setdefault("MKL_NUM_THREADS", "1")
+os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
 from pathlib import Path
 from typing import Optional
