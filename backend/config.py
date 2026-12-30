@@ -23,7 +23,7 @@ class Config:
     # Storage paths (local ./data by default; ephemeral /tmp or ./data on free hosts)
     DATA_DIR: Path = Path(os.getenv("DATA_DIR", str(BASE_DIR / "data"))).resolve()
     UPLOAD_DIR: Path = DATA_DIR / "uploads"
-    CHROMA_DIR: Path = DATA_DIR / "chroma_db"
+    INDEX_DIR: Path = DATA_DIR / "search_index"
     SQLITE_PATH: Path = DATA_DIR / "documind.db"
 
     # CORS
@@ -54,4 +54,4 @@ class Config:
         """Create required data directories if they do not exist."""
         cls.DATA_DIR.mkdir(parents=True, exist_ok=True)
         cls.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-        cls.CHROMA_DIR.mkdir(parents=True, exist_ok=True)
+        cls.INDEX_DIR.mkdir(parents=True, exist_ok=True)

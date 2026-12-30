@@ -27,7 +27,7 @@ Strict Rules:
 
 
 class RAGPipeline:
-    """Coordinates retrieval from ChromaDB and cited answer generation via LLMClient."""
+    """Coordinates retrieval from the document store and cited answer generation via LLMClient."""
 
     def __init__(
         self,

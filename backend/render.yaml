@@ -5,18 +5,12 @@ services:
     plan: free
     rootDir: backend
     buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 1 --timeout 120
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 2 --timeout 120
     envVars:
       - key: APP_ENV
         value: online
       - key: DATA_DIR
         value: /tmp/askmynotes_data
-      - key: ANONYMIZED_TELEMETRY
-        value: "False"
-      - key: OMP_NUM_THREADS
-        value: "1"
-      - key: TOKENIZERS_PARALLELISM
-        value: "false"
       - key: LLM_PROVIDER
         value: groq
       - key: GROQ_MODEL

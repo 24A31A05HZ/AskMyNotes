@@ -1,13 +1,13 @@
 # AskMyNotes — AI Document Q&A Chatbot (RAG)
 
-AskMyNotes is a beginner-friendly, full-stack **Retrieval-Augmented Generation (RAG)** web application that lets you upload multiple PDF documents, index them locally with **ChromaDB** and HuggingFace **`all-MiniLM-L6-v2`** embeddings, and ask grounded questions with **exact PDF name and page-number citations**.
+AskMyNotes is a beginner-friendly, full-stack **Retrieval-Augmented Generation (RAG)** web application that lets you upload multiple PDF documents, index them locally with **SQLite Okapi BM25** search, and ask grounded questions with **exact PDF name and page-number citations**.
 
 ---
 
 ## Features
 
 - **Multi-PDF Knowledge Base**: Upload, view (in-app PDF modal), and delete multiple PDF documents.
-- **End-to-End RAG Pipeline**: `PyPDF` page extraction → overlapping chunking → `all-MiniLM-L6-v2` embeddings → `ChromaDB` vector search → cited LLM answer.
+- **End-to-End RAG Pipeline**: `PyPDF` page extraction → overlapping chunking → SQLite BM25 indexing → top-K retrieval → cited LLM answer.
 - **Strict Grounding & Citations**: Answers include `[Filename, p. X]` citations and explicitly admit when information is not present in the uploaded PDFs.
 - **Groq LLM Integration**: Uses Groq's free-tier API with graceful handling of rate limits (`429`) and timeouts.
 - **Persistent Chat Sessions**: Create, rename, delete, clear, and revisit chat sessions stored in SQLite.
@@ -23,8 +23,7 @@ AskMyNotes is a beginner-friendly, full-stack **Retrieval-Augmented Generation (
 | **Frontend** | React.js, JSX, JavaScript, CSS, Vite, `react-markdown`, `lucide-react` |
 | **Backend** | Python 3.11+, Flask, Flask-CORS, Gunicorn |
 | **LLM** | Groq Free Tier (`openai/gpt-oss-120b` or configurable via `GROQ_MODEL`) |
-| **Embeddings** | HuggingFace `all-MiniLM-L6-v2` (via ChromaDB ONNX Runtime — no PyTorch required) |
-| **Vector DB** | ChromaDB (`PersistentClient`) |
+| **Search / Retrieval** | SQLite Okapi BM25 (unigrams + bigrams — lightweight, zero-ML-RAM overhead) |
 | **PDF Parser** | PyPDF |
 | **Database** | SQLite (`sqlite3`) |
 | **Voice Input** | Browser Web Speech API |
@@ -37,7 +36,7 @@ AskMyNotes is a beginner-friendly, full-stack **Retrieval-Augmented Generation (
 PDF Upload ──▶ PyPDF (Page Extraction) ──▶ Overlapping Chunks (with page metadata)
                                                     │
                                                     ▼
-User Question ──▶ all-MiniLM-L6-v2 Embeddings ──▶ ChromaDB (Top-K Retrieval)
+User Question ──▶ Tokenization + BM25 ──▶ SQLite Chunk Index (Top-K Retrieval)
                                                     │
                                                     ▼
 Cited Markdown Answer ◀── Groq API ◀── Grounded Prompt + Context
@@ -55,8 +54,7 @@ AskMyNotes/
 │   ├── database.py             # SQLite schema & CRUD for documents, sessions, messages
 │   ├── rag/
 │   │   ├── pdf_processor.py    # PyPDF extraction & overlapping chunking
-│   │   ├── embeddings.py       # all-MiniLM-L6-v2 ONNX embedding loader
-│   │   ├── vector_store.py     # ChromaDB wrapper (add, query, delete)
+│   │   ├── vector_store.py     # SQLite BM25 chunk store (add, query, delete)
 │   │   ├── llm_client.py       # Groq API client with error & timeout handling
 │   │   └── pipeline.py         # End-to-end RAG query & citation builder
 │   ├── routes/
@@ -189,7 +187,7 @@ git push -u origin main
 
 | Service | Free Tier Limits | Limitations & Behavior |
 | :--- | :--- | :--- |
-| **Render (Backend)** | 512 MB RAM, 0.1 CPU, 750 hrs/month | **Sleeping**: Spins down after 15 minutes of inactivity; cold starts take **10–50 seconds**.<br>**Ephemeral Storage**: Free services have no persistent disk. Uploaded PDFs, SQLite chat history, and ChromaDB embeddings are **wiped on restart, redeploy, or sleep**. |
+| **Render (Backend)** | 512 MB RAM, 0.1 CPU, 750 hrs/month | **Sleeping**: Spins down after 15 minutes of inactivity; cold starts take **10–50 seconds**.<br>**Ephemeral Storage**: Free services have no persistent disk. Uploaded PDFs, SQLite chat history, and indexed document chunks are **wiped on restart, redeploy, or sleep**. |
 | **Vercel (Frontend)** | 100 GB bandwidth/month | **Non-commercial only**: Vercel Hobby is strictly for personal/educational projects. |
 | **Groq API** | ~10 RPM / 100 RPD (free-tier models) | Shared organization-wide limits; exceeding returns HTTP `429`. |
 | **Web Speech API** | Browser-native (free) | Supported in Chrome/Edge; requires HTTPS in production; not supported in all browsers. |

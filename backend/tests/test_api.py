@@ -43,7 +43,7 @@ class FakeVectorStore:
 
 class FakeLLMClient:
     def generate(self, messages, temperature=0.2):
-        return "DocuMind uses ChromaDB for vector storage [guide.pdf, p. 1].", "groq"
+        return "AskMyNotes uses SQLite BM25 for document retrieval [guide.pdf, p. 1].", "groq"
 
 
 @pytest.fixture()
@@ -109,7 +109,7 @@ def test_chat_with_indexed_chunks_returns_citations(client):
         [
             {
                 "id": "doc1_p1_c0",
-                "text": "DocuMind uses ChromaDB for vector storage.",
+                "text": "AskMyNotes uses SQLite BM25 for document retrieval.",
                 "metadata": {
                     "document_id": "doc1",
                     "filename": "guide.pdf",
@@ -125,7 +125,7 @@ def test_chat_with_indexed_chunks_returns_citations(client):
     assert resp.status_code == 200
     data = resp.get_json()
     msg = data["assistant_message"]
-    assert "ChromaDB" in msg["content"]
+    assert "SQLite BM25" in msg["content"]
     assert msg["provider"] == "groq"
     assert len(msg["citations"]) == 1
     assert msg["citations"][0]["filename"] == "guide.pdf"

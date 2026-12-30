@@ -1,14 +1,5 @@
 """Flask application entry point for AskMyNotes."""
 
-import os
-
-# Keep memory usage within Render's 512 MB free-tier limit
-os.environ.setdefault("ANONYMIZED_TELEMETRY", "False")
-os.environ.setdefault("OMP_NUM_THREADS", "1")
-os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
-os.environ.setdefault("MKL_NUM_THREADS", "1")
-os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
-
 from pathlib import Path
 from typing import Optional
 from flask import Flask, jsonify
@@ -43,7 +34,7 @@ def create_app(
     )
 
     app_db = db or Database(Config.SQLITE_PATH)
-    app_vs = vector_store or VectorStore(Config.CHROMA_DIR)
+    app_vs = vector_store or VectorStore(Config.INDEX_DIR)
     app_rag = rag_pipeline or RAGPipeline(
         vector_store=app_vs,
         llm_client=LLMClient(),
