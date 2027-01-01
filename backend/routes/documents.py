@@ -7,6 +7,7 @@ from werkzeug.utils import secure_filename
 
 from config import Config
 from rag.pdf_processor import chunk_pages, extract_pages
+from routes import get_client_id
 
 documents_bp = Blueprint("documents", __name__, url_prefix="/api/documents")
 
@@ -14,7 +15,8 @@ documents_bp = Blueprint("documents", __name__, url_prefix="/api/documents")
 @documents_bp.get("")
 def list_documents():
     db = current_app.extensions["db"]
-    return jsonify({"documents": db.list_documents()}), 200
+    client_id = get_client_id()
+    return jsonify({"documents": db.list_documents(client_id=client_id)}), 200
 
 
 @documents_bp.post("/upload")
@@ -22,6 +24,8 @@ def upload_documents():
     files = request.files.getlist("files") or request.files.getlist("file")
     if not files:
         return jsonify({"error": "No PDF files provided."}), 400
+
+    client_id = get_client_id()
 
     db = current_app.extensions["db"]
     vector_store = current_app.extensions["vector_store"]
@@ -70,7 +74,7 @@ def upload_documents():
                 chunk_size=Config.CHUNK_SIZE,
                 chunk_overlap=Config.CHUNK_OVERLAP,
             )
-            chunk_count = vector_store.add_chunks(chunks)
+            chunk_count = vector_store.add_chunks(chunks, client_id=client_id)
             record = db.add_document(
                 doc_id=doc_id,
                 filename=original_name,
@@ -78,6 +82,7 @@ def upload_documents():
                 page_count=total_pages,
                 chunk_count=chunk_count,
                 file_size=file_size,
+                client_id=client_id,
             )
             uploaded.append(record)
         except Exception as exc:
@@ -94,7 +99,8 @@ def upload_documents():
 @documents_bp.get("/<doc_id>/file")
 def view_document(doc_id: str):
     db = current_app.extensions["db"]
-    doc = db.get_document(doc_id)
+    client_id = get_client_id()
+    doc = db.get_document(doc_id, client_id=client_id)
     if not doc:
         return jsonify({"error": "Document not found."}), 404
 
@@ -114,13 +120,14 @@ def view_document(doc_id: str):
 def delete_document(doc_id: str):
     db = current_app.extensions["db"]
     vector_store = current_app.extensions["vector_store"]
+    client_id = get_client_id()
 
-    doc = db.get_document(doc_id)
+    doc = db.get_document(doc_id, client_id=client_id)
     if not doc:
         return jsonify({"error": "Document not found."}), 404
 
-    vector_store.delete_document(doc_id)
-    db.delete_document(doc_id)
+    vector_store.delete_document(doc_id, client_id=client_id)
+    db.delete_document(doc_id, client_id=client_id)
 
     file_path = Path(doc["stored_path"])
     file_path.unlink(missing_ok=True)

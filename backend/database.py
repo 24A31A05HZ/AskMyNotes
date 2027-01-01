@@ -43,6 +43,7 @@ class Database:
                 """
                 CREATE TABLE IF NOT EXISTS documents (
                     id TEXT PRIMARY KEY,
+                    client_id TEXT NOT NULL DEFAULT 'default',
                     filename TEXT NOT NULL,
                     stored_path TEXT NOT NULL,
                     page_count INTEGER NOT NULL DEFAULT 0,
@@ -53,6 +54,7 @@ class Database:
 
                 CREATE TABLE IF NOT EXISTS sessions (
                     id TEXT PRIMARY KEY,
+                    client_id TEXT NOT NULL DEFAULT 'default',
                     title TEXT NOT NULL,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
@@ -70,6 +72,21 @@ class Database:
                 );
                 """
             )
+            for table in ("documents", "sessions"):
+                cols = {
+                    row["name"]
+                    for row in conn.execute(f"PRAGMA table_info({table});").fetchall()
+                }
+                if "client_id" not in cols:
+                    conn.execute(
+                        f"ALTER TABLE {table} ADD COLUMN client_id TEXT NOT NULL DEFAULT 'default';"
+                    )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_documents_client_id ON documents(client_id);"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_sessions_client_id ON sessions(client_id);"
+            )
 
     # --- Documents ---
 
@@ -81,86 +98,139 @@ class Database:
         page_count: int,
         chunk_count: int,
         file_size: int,
+        client_id: str = "default",
     ) -> dict[str, Any]:
         now = _utc_now()
         with self.connect() as conn:
             conn.execute(
                 """
-                INSERT INTO documents (id, filename, stored_path, page_count, chunk_count, file_size, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO documents (id, client_id, filename, stored_path, page_count, chunk_count, file_size, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (doc_id, filename, stored_path, page_count, chunk_count, file_size, now),
+                (doc_id, client_id, filename, stored_path, page_count, chunk_count, file_size, now),
             )
-        return self.get_document(doc_id)  # type: ignore[return-value]
+        return self.get_document(doc_id, client_id=client_id)  # type: ignore[return-value]
 
-    def list_documents(self) -> list[dict[str, Any]]:
+    def list_documents(self, client_id: str = "default") -> list[dict[str, Any]]:
         with self.connect() as conn:
             rows = conn.execute(
-                "SELECT id, filename, page_count, chunk_count, file_size, created_at FROM documents ORDER BY created_at DESC"
+                "SELECT id, filename, page_count, chunk_count, file_size, created_at FROM documents WHERE client_id = ? ORDER BY created_at DESC",
+                (client_id,),
             ).fetchall()
         return [dict(row) for row in rows]
 
-    def get_document(self, doc_id: str) -> Optional[dict[str, Any]]:
+    def get_document(
+        self, doc_id: str, client_id: Optional[str] = None
+    ) -> Optional[dict[str, Any]]:
         with self.connect() as conn:
-            row = conn.execute(
-                "SELECT * FROM documents WHERE id = ?", (doc_id,)
-            ).fetchone()
+            if client_id is not None:
+                row = conn.execute(
+                    "SELECT * FROM documents WHERE id = ? AND client_id = ?",
+                    (doc_id, client_id),
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    "SELECT * FROM documents WHERE id = ?", (doc_id,)
+                ).fetchone()
         return dict(row) if row else None
 
-    def delete_document(self, doc_id: str) -> bool:
+    def delete_document(
+        self, doc_id: str, client_id: Optional[str] = None
+    ) -> bool:
         with self.connect() as conn:
-            cur = conn.execute("DELETE FROM documents WHERE id = ?", (doc_id,))
+            if client_id is not None:
+                cur = conn.execute(
+                    "DELETE FROM documents WHERE id = ? AND client_id = ?",
+                    (doc_id, client_id),
+                )
+            else:
+                cur = conn.execute("DELETE FROM documents WHERE id = ?", (doc_id,))
         return cur.rowcount > 0
 
     # --- Sessions ---
 
-    def create_session(self, title: str = "New Chat") -> dict[str, Any]:
+    def create_session(
+        self, title: str = "New Chat", client_id: str = "default"
+    ) -> dict[str, Any]:
         session_id = str(uuid.uuid4())
         now = _utc_now()
         with self.connect() as conn:
             conn.execute(
-                "INSERT INTO sessions (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)",
-                (session_id, title.strip() or "New Chat", now, now),
+                "INSERT INTO sessions (id, client_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+                (session_id, client_id, title.strip() or "New Chat", now, now),
             )
-        return self.get_session(session_id)  # type: ignore[return-value]
+        return self.get_session(session_id, client_id=client_id)  # type: ignore[return-value]
 
-    def list_sessions(self) -> list[dict[str, Any]]:
+    def list_sessions(self, client_id: str = "default") -> list[dict[str, Any]]:
         with self.connect() as conn:
             rows = conn.execute(
-                "SELECT id, title, created_at, updated_at FROM sessions ORDER BY updated_at DESC"
+                "SELECT id, title, created_at, updated_at FROM sessions WHERE client_id = ? ORDER BY updated_at DESC",
+                (client_id,),
             ).fetchall()
         return [dict(row) for row in rows]
 
-    def get_session(self, session_id: str) -> Optional[dict[str, Any]]:
+    def get_session(
+        self, session_id: str, client_id: Optional[str] = None
+    ) -> Optional[dict[str, Any]]:
         with self.connect() as conn:
-            row = conn.execute(
-                "SELECT id, title, created_at, updated_at FROM sessions WHERE id = ?",
-                (session_id,),
-            ).fetchone()
+            if client_id is not None:
+                row = conn.execute(
+                    "SELECT id, title, created_at, updated_at FROM sessions WHERE id = ? AND client_id = ?",
+                    (session_id, client_id),
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    "SELECT id, title, created_at, updated_at FROM sessions WHERE id = ?",
+                    (session_id,),
+                ).fetchone()
         return dict(row) if row else None
 
-    def rename_session(self, session_id: str, title: str) -> Optional[dict[str, Any]]:
+    def rename_session(
+        self, session_id: str, title: str, client_id: Optional[str] = None
+    ) -> Optional[dict[str, Any]]:
         now = _utc_now()
         with self.connect() as conn:
-            cur = conn.execute(
-                "UPDATE sessions SET title = ?, updated_at = ? WHERE id = ?",
-                (title.strip() or "Untitled Chat", now, session_id),
-            )
+            if client_id is not None:
+                cur = conn.execute(
+                    "UPDATE sessions SET title = ?, updated_at = ? WHERE id = ? AND client_id = ?",
+                    (title.strip() or "Untitled Chat", now, session_id, client_id),
+                )
+            else:
+                cur = conn.execute(
+                    "UPDATE sessions SET title = ?, updated_at = ? WHERE id = ?",
+                    (title.strip() or "Untitled Chat", now, session_id),
+                )
             if cur.rowcount == 0:
                 return None
-        return self.get_session(session_id)
+        return self.get_session(session_id, client_id=client_id)
 
-    def delete_session(self, session_id: str) -> bool:
+    def delete_session(
+        self, session_id: str, client_id: Optional[str] = None
+    ) -> bool:
         with self.connect() as conn:
-            cur = conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
+            if client_id is not None:
+                cur = conn.execute(
+                    "DELETE FROM sessions WHERE id = ? AND client_id = ?",
+                    (session_id, client_id),
+                )
+            else:
+                cur = conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
         return cur.rowcount > 0
 
-    def clear_session_messages(self, session_id: str) -> bool:
+    def clear_session_messages(
+        self, session_id: str, client_id: Optional[str] = None
+    ) -> bool:
         now = _utc_now()
         with self.connect() as conn:
-            exists = conn.execute(
-                "SELECT 1 FROM sessions WHERE id = ?", (session_id,)
-            ).fetchone()
+            if client_id is not None:
+                exists = conn.execute(
+                    "SELECT 1 FROM sessions WHERE id = ? AND client_id = ?",
+                    (session_id, client_id),
+                ).fetchone()
+            else:
+                exists = conn.execute(
+                    "SELECT 1 FROM sessions WHERE id = ?", (session_id,)
+                ).fetchone()
             if not exists:
                 return False
             conn.execute("DELETE FROM messages WHERE session_id = ?", (session_id,))

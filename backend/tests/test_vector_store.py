@@ -61,3 +61,49 @@ def test_add_query_filter_and_delete(tmp_path: Path):
     remaining = vs.query("SQLite database", top_k=5)
     assert len(remaining) == 1
     assert remaining[0]["document_id"] == "doc2"
+
+
+def test_client_id_isolation_in_vector_store(tmp_path: Path):
+    vs = VectorStore(persist_dir=tmp_path)
+    vs.add_chunks(
+        [
+            {
+                "id": "a_1",
+                "text": "Alpha secret project notes.",
+                "metadata": {
+                    "document_id": "docA",
+                    "filename": "alpha.pdf",
+                    "page": 1,
+                    "chunk_index": 0,
+                },
+            }
+        ],
+        client_id="client-a",
+    )
+    vs.add_chunks(
+        [
+            {
+                "id": "b_1",
+                "text": "Beta public project notes.",
+                "metadata": {
+                    "document_id": "docB",
+                    "filename": "beta.pdf",
+                    "page": 1,
+                    "chunk_index": 0,
+                },
+            }
+        ],
+        client_id="client-b",
+    )
+
+    res_a = vs.query("project notes", top_k=5, client_id="client-a")
+    assert len(res_a) == 1
+    assert res_a[0]["filename"] == "alpha.pdf"
+
+    res_b = vs.query("project notes", top_k=5, client_id="client-b")
+    assert len(res_b) == 1
+    assert res_b[0]["filename"] == "beta.pdf"
+
+    # Deleting docA as client-b does not delete client-a's chunks
+    vs.delete_document("docA", client_id="client-b")
+    assert len(vs.query("Alpha", top_k=5, client_id="client-a")) == 1

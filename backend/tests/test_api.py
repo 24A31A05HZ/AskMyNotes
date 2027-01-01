@@ -14,14 +14,25 @@ class FakeVectorStore:
     def __init__(self) -> None:
         self.chunks: list[dict] = []
 
-    def add_chunks(self, chunks: list[dict], batch_size: int = 64) -> int:
-        self.chunks.extend(chunks)
+    def add_chunks(
+        self, chunks: list[dict], batch_size: int = 64, client_id: str = "default"
+    ) -> int:
+        for c in chunks:
+            self.chunks.append({**c, "client_id": c.get("client_id", client_id)})
         return len(chunks)
 
-    def query(self, query_text: str, top_k: int = 5, document_ids=None) -> list[dict]:
+    def query(
+        self,
+        query_text: str,
+        top_k: int = 5,
+        document_ids=None,
+        client_id=None,
+    ) -> list[dict]:
         results = []
         for c in self.chunks:
             meta = c["metadata"]
+            if client_id is not None and c.get("client_id", "default") != client_id:
+                continue
             if document_ids and meta["document_id"] not in document_ids:
                 continue
             results.append(
@@ -35,9 +46,14 @@ class FakeVectorStore:
             )
         return results[:top_k]
 
-    def delete_document(self, document_id: str) -> None:
+    def delete_document(self, document_id: str, client_id=None) -> None:
         self.chunks = [
-            c for c in self.chunks if c["metadata"]["document_id"] != document_id
+            c
+            for c in self.chunks
+            if not (
+                c["metadata"]["document_id"] == document_id
+                and (client_id is None or c.get("client_id", "default") == client_id)
+            )
         ]
 
 
@@ -130,3 +146,47 @@ def test_chat_with_indexed_chunks_returns_citations(client):
     assert len(msg["citations"]) == 1
     assert msg["citations"][0]["filename"] == "guide.pdf"
     assert msg["citations"][0]["page"] == 1
+
+
+def test_client_id_isolates_sessions_documents_and_chat(client):
+    test_client, vs, db = client
+    headers_a = {"X-Client-Id": "user-a"}
+    headers_b = {"X-Client-Id": "user-b"}
+
+    # User A creates a session and has a document
+    sess_a = test_client.post(
+        "/api/sessions", json={"title": "User A Chat"}, headers=headers_a
+    ).get_json()["session"]
+    vs.add_chunks(
+        [
+            {
+                "id": "docA_p1_c0",
+                "text": "User A private notes.",
+                "metadata": {
+                    "document_id": "docA",
+                    "filename": "notes_a.pdf",
+                    "page": 1,
+                    "chunk_index": 0,
+                },
+            }
+        ],
+        client_id="user-a",
+    )
+    db.add_document(
+        "docA", "notes_a.pdf", "/tmp/notes_a.pdf", 1, 1, 512, client_id="user-a"
+    )
+
+    # User B should not see User A's sessions, documents, or chunks
+    assert test_client.get("/api/sessions", headers=headers_b).get_json()["sessions"] == []
+    assert test_client.get("/api/documents", headers=headers_b).get_json()["documents"] == []
+    assert test_client.get(f"/api/sessions/{sess_a['id']}", headers=headers_b).status_code == 404
+    assert test_client.delete("/api/documents/docA", headers=headers_b).status_code == 404
+
+    chat_b = test_client.post(
+        "/api/chat", json={"question": "What is in User A notes?"}, headers=headers_b
+    ).get_json()
+    assert "No documents are currently indexed" in chat_b["assistant_message"]["content"]
+
+    # User A still sees their own session and document
+    assert len(test_client.get("/api/sessions", headers=headers_a).get_json()["sessions"]) == 1
+    assert len(test_client.get("/api/documents", headers=headers_a).get_json()["documents"]) == 1

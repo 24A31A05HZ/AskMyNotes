@@ -3,6 +3,7 @@
 from flask import Blueprint, current_app, jsonify, request
 
 from rag.llm_client import LLMError
+from routes import get_client_id
 
 chat_bp = Blueprint("chat", __name__, url_prefix="/api/chat")
 
@@ -24,14 +25,18 @@ def ask_question():
 
     db = current_app.extensions["db"]
     rag_pipeline = current_app.extensions["rag_pipeline"]
+    client_id = get_client_id()
 
-    session = db.get_session(session_id) if session_id else None
+    session = db.get_session(session_id, client_id=client_id) if session_id else None
     if not session:
-        session = db.create_session(title=_auto_title(question))
+        session = db.create_session(title=_auto_title(question), client_id=client_id)
     else:
         existing_msgs = db.get_messages(session["id"])
         if session["title"] == "New Chat" and len(existing_msgs) == 0:
-            session = db.rename_session(session["id"], _auto_title(question)) or session
+            session = (
+                db.rename_session(session["id"], _auto_title(question), client_id=client_id)
+                or session
+            )
 
     history = db.get_messages(session["id"])
     user_msg = db.add_message(
@@ -45,6 +50,7 @@ def ask_question():
             question=question,
             history=history,
             document_ids=document_ids,
+            client_id=client_id,
         )
     except LLMError as exc:
         return (

@@ -44,12 +44,14 @@ class RAGPipeline:
         question: str,
         history: Optional[list[dict[str, Any]]] = None,
         document_ids: Optional[list[str]] = None,
+        client_id: Optional[str] = None,
     ) -> dict[str, Any]:
         """Retrieve relevant chunks and generate a cited answer."""
         matches = self.vector_store.query(
             query_text=question,
             top_k=self.top_k,
             document_ids=document_ids,
+            client_id=client_id,
         )
 
         if not matches:

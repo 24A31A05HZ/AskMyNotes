@@ -67,6 +67,7 @@ class VectorStore:
                 """
                 CREATE TABLE IF NOT EXISTS chunks (
                     id TEXT PRIMARY KEY,
+                    client_id TEXT NOT NULL DEFAULT 'default',
                     document_id TEXT NOT NULL,
                     filename TEXT NOT NULL,
                     page INTEGER NOT NULL,
@@ -76,11 +77,27 @@ class VectorStore:
                 );
                 """
             )
+            cols = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(chunks);").fetchall()
+            }
+            if "client_id" not in cols:
+                conn.execute(
+                    "ALTER TABLE chunks ADD COLUMN client_id TEXT NOT NULL DEFAULT 'default';"
+                )
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_chunks_doc_id ON chunks(document_id);"
             )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_chunks_client_id ON chunks(client_id);"
+            )
 
-    def add_chunks(self, chunks: list[dict[str, Any]], batch_size: int = 64) -> int:
+    def add_chunks(
+        self,
+        chunks: list[dict[str, Any]],
+        batch_size: int = 64,
+        client_id: str = "default",
+    ) -> int:
         """Store chunk records in SQLite."""
         if not chunks:
             return 0
@@ -92,6 +109,7 @@ class VectorStore:
             rows.append(
                 (
                     c["id"],
+                    meta.get("client_id", client_id),
                     meta["document_id"],
                     meta["filename"],
                     int(meta["page"]),
@@ -106,8 +124,8 @@ class VectorStore:
                 conn.executemany(
                     """
                     INSERT OR REPLACE INTO chunks
-                        (id, document_id, filename, page, chunk_index, text, token_count)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                        (id, client_id, document_id, filename, page, chunk_index, text, token_count)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     rows[i : i + batch_size],
                 )
@@ -118,28 +136,30 @@ class VectorStore:
         query_text: str,
         top_k: int = 5,
         document_ids: Optional[list[str]] = None,
+        client_id: Optional[str] = None,
     ) -> list[dict[str, Any]]:
         """Retrieve top-k relevant chunks using Okapi BM25 scoring."""
+        clauses: list[str] = []
+        params: list[Any] = []
+        if client_id is not None:
+            clauses.append("client_id = ?")
+            params.append(client_id)
+        if document_ids:
+            placeholders = ",".join("?" for _ in document_ids)
+            clauses.append(f"document_id IN ({placeholders})")
+            params.extend(document_ids)
+
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         with self._connect() as conn:
-            if document_ids:
-                placeholders = ",".join("?" for _ in document_ids)
-                rows = conn.execute(
-                    f"""
-                    SELECT id, document_id, filename, page, chunk_index, text
-                    FROM chunks
-                    WHERE document_id IN ({placeholders})
-                    ORDER BY page ASC, chunk_index ASC
-                    """,
-                    tuple(document_ids),
-                ).fetchall()
-            else:
-                rows = conn.execute(
-                    """
-                    SELECT id, document_id, filename, page, chunk_index, text
-                    FROM chunks
-                    ORDER BY page ASC, chunk_index ASC
-                    """
-                ).fetchall()
+            rows = conn.execute(
+                f"""
+                SELECT id, document_id, filename, page, chunk_index, text
+                FROM chunks
+                {where_sql}
+                ORDER BY page ASC, chunk_index ASC
+                """,
+                tuple(params),
+            ).fetchall()
 
         if not rows:
             return []
@@ -220,7 +240,15 @@ class VectorStore:
             )
         return matches
 
-    def delete_document(self, document_id: str) -> None:
+    def delete_document(
+        self, document_id: str, client_id: Optional[str] = None
+    ) -> None:
         """Delete all chunks belonging to a specific document."""
         with self._connect() as conn:
-            conn.execute("DELETE FROM chunks WHERE document_id = ?", (document_id,))
+            if client_id is not None:
+                conn.execute(
+                    "DELETE FROM chunks WHERE document_id = ? AND client_id = ?",
+                    (document_id, client_id),
+                )
+            else:
+                conn.execute("DELETE FROM chunks WHERE document_id = ?", (document_id,))
