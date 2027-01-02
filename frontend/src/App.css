@@ -497,8 +497,8 @@
   width: auto;
   max-width: 72%;
   flex-direction: row-reverse;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
+  background: rgba(59, 130, 246, 0.16);
+  border: 1px solid rgba(59, 130, 246, 0.35);
   border-radius: 16px 16px 4px 16px;
   padding: 12px 15px;
 }

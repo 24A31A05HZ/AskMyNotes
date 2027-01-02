@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Bot, Check, ChevronDown, ChevronUp, Copy, FileText, User } from "lucide-react";
+import { Bot, Check, ChevronDown, ChevronUp, Copy, FileText } from "lucide-react";
 
 export default function MessageBubble({ message, onOpenCitation }) {
   const [copied, setCopied] = useState(false);
@@ -21,19 +21,21 @@ export default function MessageBubble({ message, onOpenCitation }) {
   return (
     <div className={`message-row ${isUser ? "user" : "assistant"}`}>
       <div className="message-inner">
-        <div className={`avatar ${isUser ? "user-avatar" : "bot-avatar"}`}>
-          {isUser ? <User size={16} /> : <Bot size={16} />}
-        </div>
+        {!isUser && (
+          <div className="avatar bot-avatar">
+            <Bot size={16} />
+          </div>
+        )}
 
         <div className="message-body">
-          <div className="message-meta">
-            <span className="sender-name">
-              {isUser ? "You" : "AskMyNotes"}
-            </span>
-            {!isUser && message.provider && message.provider !== "system" && (
-              <span className="provider-badge">{message.provider}</span>
-            )}
-          </div>
+          {!isUser && (
+            <div className="message-meta">
+              <span className="sender-name">AskMyNotes</span>
+              {message.provider && message.provider !== "system" && (
+                <span className="provider-badge">{message.provider}</span>
+              )}
+            </div>
+          )}
 
           <div className="message-content markdown-body">
             {isUser ? (

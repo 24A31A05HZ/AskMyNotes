@@ -190,3 +190,41 @@ def test_client_id_isolates_sessions_documents_and_chat(client):
     # User A still sees their own session and document
     assert len(test_client.get("/api/sessions", headers=headers_a).get_json()["sessions"]) == 1
     assert len(test_client.get("/api/documents", headers=headers_a).get_json()["documents"]) == 1
+
+
+def test_greetings_and_app_help_work_with_or_without_documents(client):
+    test_client, vs, db = client
+
+    # Greeting without documents
+    hi_no_docs = test_client.post("/api/chat", json={"question": "hi"}).get_json()
+    assert "Upload one or more PDFs" in hi_no_docs["assistant_message"]["content"]
+    assert hi_no_docs["assistant_message"]["provider"] == "system"
+
+    # App help questions
+    upload_help = test_client.post(
+        "/api/chat", json={"question": "how to upload pdfs in AskMyNotes?"}
+    ).get_json()
+    assert "Knowledge Base" in upload_help["assistant_message"]["content"]
+
+    delete_help = test_client.post(
+        "/api/chat", json={"question": "how to delete a chat?"}
+    ).get_json()
+    assert "trash icon" in delete_help["assistant_message"]["content"]
+
+    # Greeting with documents indexed
+    vs.add_chunks(
+        [
+            {
+                "id": "doc1_p1_c0",
+                "text": "Sample notes content.",
+                "metadata": {
+                    "document_id": "doc1",
+                    "filename": "notes.pdf",
+                    "page": 1,
+                    "chunk_index": 0,
+                },
+            }
+        ]
+    )
+    hi_with_docs = test_client.post("/api/chat", json={"question": "hello"}).get_json()
+    assert "indexed and ready" in hi_with_docs["assistant_message"]["content"]
