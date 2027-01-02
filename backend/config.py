@@ -24,7 +24,7 @@ class Config:
     DATA_DIR: Path = Path(os.getenv("DATA_DIR", str(BASE_DIR / "data"))).resolve()
     UPLOAD_DIR: Path = DATA_DIR / "uploads"
     INDEX_DIR: Path = DATA_DIR / "search_index"
-    SQLITE_PATH: Path = DATA_DIR / "documind.db"
+    SQLITE_PATH: Path = DATA_DIR / "askmynotes.db"
 
     # CORS
     CORS_ORIGINS: list[str] = [

@@ -1,4 +1,4 @@
-import React, { useRef } from "react";
+import React, { useRef, useState } from "react";
 import { Mic, MicOff, Paperclip, Send } from "lucide-react";
 import { useSpeechRecognition } from "../hooks/useSpeechRecognition";
 
@@ -12,6 +12,7 @@ export default function ChatInput({
 }) {
   const fileInputRef = useRef(null);
   const textareaRef = useRef(null);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
 
   const { isSupported, isListening, speechError, toggleListening } =
     useSpeechRecognition({
@@ -37,11 +38,42 @@ export default function ChatInput({
     }
   };
 
+  const handleDragOver = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!uploading && !isDraggingOver) {
+      setIsDraggingOver(true);
+    }
+  };
+
+  const handleDragLeave = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.currentTarget.contains(e.relatedTarget)) {
+      setIsDraggingOver(false);
+    }
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDraggingOver(false);
+    if (!uploading && e.dataTransfer?.files?.length) {
+      onUploadFiles(e.dataTransfer.files);
+    }
+  };
+
   return (
     <div className="chat-input-wrapper">
       {speechError && <div className="speech-error">{speechError}</div>}
 
-      <div className="chat-input-box">
+      <div
+        className={`chat-input-box ${isDraggingOver ? "dragging" : ""}`}
+        onDragOver={handleDragOver}
+        onDragEnter={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+      >
         <button
           type="button"
           className="input-icon-btn"
@@ -68,9 +100,13 @@ export default function ChatInput({
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={handleKeyDown}
           placeholder={
-            isListening
+            uploading
+              ? "Indexing PDFs..."
+              : isDraggingOver
+              ? "Drop PDF(s) here to upload..."
+              : isListening
               ? "Listening... speak your question"
-              : "Ask a question about your uploaded PDFs..."
+              : "Ask a question about uploaded PDFs..."
           }
           disabled={disabled}
         />

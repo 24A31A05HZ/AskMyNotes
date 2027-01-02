@@ -1,1 +1,1 @@
-"""RAG pipeline package for DocuMind."""
+"""RAG pipeline package for AskMyNotes."""

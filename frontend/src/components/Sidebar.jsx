@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useState } from "react";
 import {
   BookOpen,
   Check,
@@ -9,7 +9,6 @@ import {
   Pencil,
   Plus,
   Trash2,
-  Upload,
   X,
 } from "lucide-react";
 
@@ -25,12 +24,9 @@ export default function Sidebar({
   onRenameSession,
   onDeleteSession,
   documents,
-  uploading,
-  onUploadFiles,
   onViewDocument,
   onDeleteDocument,
 }) {
-  const fileInputRef = useRef(null);
   const [editingId, setEditingId] = useState(null);
   const [draftTitle, setDraftTitle] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
@@ -49,13 +45,6 @@ export default function Sidebar({
       onRenameSession(sessionId, draftTitle.trim());
     }
     setEditingId(null);
-  };
-
-  const handleFileChange = (e) => {
-    if (e.target.files?.length) {
-      onUploadFiles(e.target.files);
-      e.target.value = "";
-    }
   };
 
   return (
@@ -212,30 +201,11 @@ export default function Sidebar({
             <span className="section-label">
               Knowledge Base ({documents.length})
             </span>
-            <button
-              className="upload-mini-btn"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={uploading}
-              title="Upload PDFs"
-            >
-              <Upload size={13} />
-              <span>{uploading ? "Indexing..." : "Upload"}</span>
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".pdf,application/pdf"
-              multiple
-              hidden
-              onChange={handleFileChange}
-            />
           </div>
 
           <div className="section-list">
             {documents.length === 0 ? (
-              <p className="empty-hint">
-                Upload PDFs to ask grounded questions with citations.
-              </p>
+              <p className="empty-hint">No PDFs uploaded yet.</p>
             ) : (
               documents.map((doc) => (
                 <div key={doc.id} className="doc-item">

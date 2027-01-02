@@ -758,6 +758,11 @@
   border-color: var(--accent);
 }
 
+.chat-input-box.dragging {
+  border: 1.5px dashed var(--accent);
+  background: rgba(59, 130, 246, 0.08);
+}
+
 .chat-input-box textarea {
   flex: 1;
   background: transparent;
